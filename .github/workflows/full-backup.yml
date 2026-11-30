@@ -1,0 +1,38 @@
+name: Full Git mirror backup
+on:
+  push:
+    branches:
+      - backup/full-mirror-2026-11-30
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Mirror and verify repositories
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p backup
+          cd backup
+          for name in birt healthcare-agent-skills; do
+            git clone --mirror "https://github.com/shamankhanty/$name.git" "$name.git"
+            git -C "$name.git" fsck --full
+            git -C "$name.git" lfs fetch --all
+            git -C "$name.git" show-ref > "$name.refs.txt"
+            git -C "$name.git" bundle create "../$name.bundle" --all
+            git -C "$name.git" bundle verify "../$name.bundle"
+          done
+          tar -czf ../git-mirrors.tar.gz .
+          cd ..
+          sha256sum git-mirrors.tar.gz > SHA256SUMS.txt
+      - name: Upload temporary mirror
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-git-mirror-2026-11-30
+          path: |
+            git-mirrors.tar.gz
+            SHA256SUMS.txt
+          retention-days: 7
+          if-no-files-found: error
